@@ -1,6 +1,6 @@
-# Inyantris
+# yinyangtris
 
-**Inyantris** is a competitive, head-to-head Tetris variant where two players play on the exact same board, but with opposite gravity. The game explores territorial dominance and aggressive line clearing through two distinct game modes: **No Border Mode** and **Border Mode**.
+**yinyangtris** is a competitive, head-to-head Tetris variant where two players play on the exact same board, but with opposite gravity. The game explores territorial dominance and aggressive line clearing through two distinct game modes: **No Border Mode** and **Border Mode**.
 
 ---
 

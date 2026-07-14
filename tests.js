@@ -25,7 +25,7 @@ function createEmptyBoard() {
 }
 
 function runTests() {
-    console.log("Running Inyantris Edge Case Tests...");
+    console.log("Running yinyangtris Edge Case Tests...");
     
     // --- Test 1: Floating Pieces Bug (Territory Shift) ---
     console.log("\nTest 1: Territory Shift (No Floating Blocks)");
