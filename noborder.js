@@ -77,7 +77,7 @@ window.NoBorderMode = {
         let bumpiness = 0;
         let heights = new Array(CONFIG.COLS).fill(0);
         
-        let solidValues = player.id === 1 ? [1, 2] : [0, 3];
+        let solidValues = player.id === 1 ? [1, 2, 3] : [0, 2, 3];
         
         if (player.id === 1) {
             for (let c = 0; c < CONFIG.COLS; c++) {

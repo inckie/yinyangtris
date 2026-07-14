@@ -227,16 +227,18 @@ function calculateBestMove(piece, player) {
     let bestRot = 0;
     
     for (let rot = 0; rot < 4; rot++) {
-        let testPiece = { ...piece };
-        for (let i = 0; i < rot; i++) {
-            testPiece.shape = window.rotateShape(testPiece.shape);
-        }
-        
-        if (player.id === 2) {
-             testPiece.y = CONFIG.TOTAL_ROWS - testPiece.shape.length;
-        }
-
         for (let x = -2; x < CONFIG.COLS + 2; x++) {
+            let testPiece = { ...piece };
+            for (let i = 0; i < rot; i++) {
+                testPiece.shape = window.rotateShape(testPiece.shape);
+            }
+            
+            if (player.id === 2) {
+                 testPiece.y = CONFIG.TOTAL_ROWS - testPiece.shape.length;
+            } else {
+                 testPiece.y = 0;
+            }
+
             testPiece.x = x;
             if (getActiveMode().collide(testPiece, boardState.board, player, boardState.borderRow)) continue;
             
