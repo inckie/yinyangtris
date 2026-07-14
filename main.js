@@ -2,8 +2,8 @@
 const CONFIG = {
     COLS: 10,
     TOTAL_ROWS: 40,
-    INITIAL_BORDER_ROW: 20, // Top player has rows 0 to 19 initially
-    BLOCK_SIZE: 25, // Pixels per block
+    INITIAL_BORDER_ROW: 20, 
+    BLOCK_SIZE: 25, 
 };
 
 // Colors
@@ -23,6 +23,7 @@ const gameOverScreen = document.getElementById('game-over-screen');
 const btnStart = document.getElementById('btn-start');
 const btnMenu = document.getElementById('btn-menu');
 const playerTypeSelect = document.getElementById('player-type');
+const gameModeSelect = document.getElementById('game-mode');
 
 // Game State
 const STATE_MENU = 'MENU';
@@ -30,11 +31,17 @@ const STATE_PLAYING = 'PLAYING';
 const STATE_GAMEOVER = 'GAMEOVER';
 let gameState = STATE_MENU;
 
-// Board representation
-let board = Array.from({ length: CONFIG.TOTAL_ROWS }, () => Array(CONFIG.COLS).fill(0));
-let borderRow = CONFIG.INITIAL_BORDER_ROW;
+let boardState = {
+    board: [],
+    borderRow: CONFIG.INITIAL_BORDER_ROW
+};
 let players = [];
 let lastTime = 0;
+let currentGameMode = 'border'; 
+
+function getActiveMode() {
+    return currentGameMode === 'noborder' ? window.NoBorderMode : window.BorderMode;
+}
 
 // Tetrominoes definitions
 const TETROMINOES = {
@@ -48,7 +55,35 @@ const TETROMINOES = {
 };
 
 const SHAPES = Object.keys(TETROMINOES);
-const AI_ACTION_INTERVAL = 100; // ms per AI action
+const AI_ACTION_INTERVAL = 100;
+
+window.CONFIG = CONFIG;
+window.rotateShape = function(shape) {
+    return shape[0].map((_, index) =>
+        shape.map(row => row[index]).reverse()
+    );
+}
+
+function rotatePiece(piece) {
+    return {
+        ...piece,
+        shape: window.rotateShape(piece.shape)
+    };
+}
+
+function mergePiece(piece, targetBoard, player) {
+    for (let r = 0; r < piece.shape.length; r++) {
+        for (let c = 0; c < piece.shape[r].length; c++) {
+            if (piece.shape[r][c] !== 0) {
+                let y = piece.y + r;
+                if (y >= 0 && y < CONFIG.TOTAL_ROWS) {
+                    targetBoard[y][piece.x + c] = player.boardValue;
+                }
+            }
+        }
+    }
+}
+window.mergePiece = mergePiece; // export for AI calculateBestMove
 
 function createPiece(player) {
     const shapeType = SHAPES[Math.floor(Math.random() * SHAPES.length)];
@@ -67,8 +102,17 @@ function createPiece(player) {
 }
 
 function resetGame() {
-    board = Array.from({ length: CONFIG.TOTAL_ROWS }, () => Array(CONFIG.COLS).fill(0));
-    borderRow = CONFIG.INITIAL_BORDER_ROW;
+    currentGameMode = gameModeSelect.value;
+    
+    if (currentGameMode === 'noborder') {
+        boardState.board = Array.from({ length: CONFIG.TOTAL_ROWS }, (_, r) => 
+            Array(CONFIG.COLS).fill(r < CONFIG.INITIAL_BORDER_ROW ? 0 : 1)
+        );
+    } else {
+        boardState.board = Array.from({ length: CONFIG.TOTAL_ROWS }, () => Array(CONFIG.COLS).fill(0));
+    }
+    
+    boardState.borderRow = CONFIG.INITIAL_BORDER_ROW;
     
     players = [
         {
@@ -79,7 +123,7 @@ function resetGame() {
             currentPiece: null,
             ai: { targetX: 0, targetRotation: 0, currentRotation: 0, moveTimer: 0 },
             gravity: 1,
-            boardValue: 1
+            boardValue: currentGameMode === 'noborder' ? 2 : 1 // 2 for Placed Black
         },
         {
             id: 2, // Bottom player
@@ -89,7 +133,7 @@ function resetGame() {
             currentPiece: null,
             ai: { targetX: 0, targetRotation: 0, currentRotation: 0, moveTimer: 0 },
             gravity: -1,
-            boardValue: -1
+            boardValue: currentGameMode === 'noborder' ? 3 : -1 // 3 for Placed White, -1 in Border
         }
     ];
     
@@ -119,118 +163,26 @@ btnMenu.addEventListener('click', () => {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 });
 
-// Check for collisions
-function collide(piece, targetBoard, player) {
-    for (let r = 0; r < piece.shape.length; r++) {
-        for (let c = 0; c < piece.shape[r].length; c++) {
-            if (piece.shape[r][c] !== 0) {
-                let x = piece.x + c;
-                let y = piece.y + r;
-                
-                if (x < 0 || x >= CONFIG.COLS) return true;
-                
-                if (player.id === 1) {
-                    if (y < 0 || y >= borderRow) return true;
-                } else {
-                    if (y < borderRow || y >= CONFIG.TOTAL_ROWS) return true;
-                }
-                
-                if (y >= 0 && y < CONFIG.TOTAL_ROWS && targetBoard[y][x] !== 0) {
-                    return true;
-                }
-            }
-        }
-    }
-    return false;
-}
-
-function rotateShape(shape) {
-    return shape[0].map((_, index) =>
-        shape.map(row => row[index]).reverse()
-    );
-}
-
-function rotatePiece(piece) {
-    return {
-        ...piece,
-        shape: rotateShape(piece.shape)
-    };
-}
-
-function mergePiece(piece, targetBoard, player) {
-    for (let r = 0; r < piece.shape.length; r++) {
-        for (let c = 0; c < piece.shape[r].length; c++) {
-            if (piece.shape[r][c] !== 0) {
-                let y = piece.y + r;
-                if (y >= 0 && y < CONFIG.TOTAL_ROWS) {
-                    targetBoard[y][piece.x + c] = player.boardValue;
-                }
-            }
-        }
-    }
-}
-
-function clearLines(player) {
-    let linesCleared = 0;
-    
-    if (player.id === 1) {
-        for (let r = borderRow - 1; r >= 0; r--) {
-            let isFull = true;
-            for (let c = 0; c < CONFIG.COLS; c++) {
-                if (board[r][c] === 0) {
-                    isFull = false; break;
-                }
-            }
-            if (isFull) {
-                linesCleared++;
-                board.splice(r, 1);
-                board.pop();
-                board.unshift(Array(CONFIG.COLS).fill(0));
-                board.unshift(Array(CONFIG.COLS).fill(0));
-                r += 2; 
-            }
-        }
-        if (linesCleared > 0) {
-            borderRow += linesCleared;
-            if (borderRow > CONFIG.TOTAL_ROWS) borderRow = CONFIG.TOTAL_ROWS;
-            player.dropInterval = Math.max(100, player.dropInterval * 0.95);
-            if (borderRow >= CONFIG.TOTAL_ROWS) setGameOver();
-        }
-    } else {
-        // Player 2
-        for (let r = borderRow; r < CONFIG.TOTAL_ROWS; r++) {
-            let isFull = true;
-            for (let c = 0; c < CONFIG.COLS; c++) {
-                if (board[r][c] === 0) {
-                    isFull = false; break;
-                }
-            }
-            if (isFull) {
-                linesCleared++;
-                board.splice(r, 1);
-                board.shift();
-                board.push(Array(CONFIG.COLS).fill(0));
-                board.push(Array(CONFIG.COLS).fill(0));
-                r -= 2;
-            }
-        }
-        if (linesCleared > 0) {
-            borderRow -= linesCleared;
-            if (borderRow < 0) borderRow = 0;
-            player.dropInterval = Math.max(100, player.dropInterval * 0.95);
-            if (borderRow <= 0) setGameOver();
-        }
-    }
-}
-
 function pieceDrop(player) {
     player.currentPiece.y += player.gravity;
-    if (collide(player.currentPiece, board, player)) {
+    if (getActiveMode().collide(player.currentPiece, boardState.board, player, boardState.borderRow)) {
         player.currentPiece.y -= player.gravity;
-        mergePiece(player.currentPiece, board, player);
-        clearLines(player);
+        
+        if (getActiveMode().collide(player.currentPiece, boardState.board, player, boardState.borderRow)) {
+             setGameOver();
+             return;
+        }
+
+        mergePiece(player.currentPiece, boardState.board, player);
+        let lines = getActiveMode().clearLines(player, boardState);
+        if (lines > 0) {
+            player.dropInterval = Math.max(100, player.dropInterval * 0.95);
+            if (currentGameMode === 'border' && (boardState.borderRow >= CONFIG.TOTAL_ROWS || boardState.borderRow <= 0)) {
+                setGameOver();
+            }
+        }
         player.currentPiece = createPiece(player);
-        if (collide(player.currentPiece, board, player)) {
+        if (getActiveMode().collide(player.currentPiece, boardState.board, player, boardState.borderRow)) {
             setGameOver();
         }
     }
@@ -239,7 +191,7 @@ function pieceDrop(player) {
 
 function movePiece(dir, player) {
     player.currentPiece.x += dir;
-    if (collide(player.currentPiece, board, player)) {
+    if (getActiveMode().collide(player.currentPiece, boardState.board, player, boardState.borderRow)) {
         player.currentPiece.x -= dir;
     }
 }
@@ -252,7 +204,7 @@ document.addEventListener('keydown', event => {
     if (gameState !== STATE_PLAYING) return;
     
     const p1 = players[0];
-    if (p1.isAI) return; // Only human input for p1
+    if (p1.isAI) return;
     
     switch(event.key) {
         case 'ArrowLeft': movePiece(-1, p1); break;
@@ -260,7 +212,7 @@ document.addEventListener('keydown', event => {
         case 'ArrowDown': pieceDrop(p1); break;
         case 'ArrowUp':
             const rotated = rotatePiece(p1.currentPiece);
-            if (!collide(rotated, board, p1)) {
+            if (!getActiveMode().collide(rotated, boardState.board, p1, boardState.borderRow)) {
                 p1.currentPiece = rotated;
             }
             break;
@@ -268,65 +220,6 @@ document.addEventListener('keydown', event => {
 });
 
 // --- AI LOGIC ---
-
-function getBoardScore(testBoard, player, currentBorderRow) {
-    let aggregateHeight = 0;
-    let completeLines = 0;
-    let holes = 0;
-    let bumpiness = 0;
-    let heights = new Array(CONFIG.COLS).fill(0);
-    
-    if (player.id === 1) {
-        for (let c = 0; c < CONFIG.COLS; c++) {
-            let foundBlock = false;
-            for (let r = 0; r < currentBorderRow; r++) {
-                if (testBoard[r][c] !== 0) {
-                    if (!foundBlock) {
-                        heights[c] = currentBorderRow - r;
-                        foundBlock = true;
-                    }
-                } else if (foundBlock) {
-                    holes++;
-                }
-            }
-        }
-        for (let r = 0; r < currentBorderRow; r++) {
-            let isFull = true;
-            for (let c = 0; c < CONFIG.COLS; c++) {
-                if (testBoard[r][c] === 0) { isFull = false; break; }
-            }
-            if (isFull) completeLines++;
-        }
-    } else {
-        for (let c = 0; c < CONFIG.COLS; c++) {
-            let foundBlock = false;
-            for (let r = CONFIG.TOTAL_ROWS - 1; r >= currentBorderRow; r--) {
-                if (testBoard[r][c] !== 0) {
-                    if (!foundBlock) {
-                        heights[c] = r - currentBorderRow + 1;
-                        foundBlock = true;
-                    }
-                } else if (foundBlock) {
-                    holes++;
-                }
-            }
-        }
-        for (let r = currentBorderRow; r < CONFIG.TOTAL_ROWS; r++) {
-            let isFull = true;
-            for (let c = 0; c < CONFIG.COLS; c++) {
-                if (testBoard[r][c] === 0) { isFull = false; break; }
-            }
-            if (isFull) completeLines++;
-        }
-    }
-    
-    aggregateHeight = heights.reduce((a, b) => a + b, 0);
-    for (let c = 0; c < CONFIG.COLS - 1; c++) {
-        bumpiness += Math.abs(heights[c] - heights[c+1]);
-    }
-    
-    return (completeLines * 76.0666) - (aggregateHeight * 5.10066) - (holes * 35.663) - (bumpiness * 1.84483);
-}
 
 function calculateBestMove(piece, player) {
     let bestScore = -Infinity;
@@ -336,7 +229,7 @@ function calculateBestMove(piece, player) {
     for (let rot = 0; rot < 4; rot++) {
         let testPiece = { ...piece };
         for (let i = 0; i < rot; i++) {
-            testPiece.shape = rotateShape(testPiece.shape);
+            testPiece.shape = window.rotateShape(testPiece.shape);
         }
         
         if (player.id === 2) {
@@ -345,17 +238,17 @@ function calculateBestMove(piece, player) {
 
         for (let x = -2; x < CONFIG.COLS + 2; x++) {
             testPiece.x = x;
-            if (collide(testPiece, board, player)) continue;
+            if (getActiveMode().collide(testPiece, boardState.board, player, boardState.borderRow)) continue;
             
-            while (!collide(testPiece, board, player)) {
+            while (!getActiveMode().collide(testPiece, boardState.board, player, boardState.borderRow)) {
                 testPiece.y += player.gravity;
             }
             testPiece.y -= player.gravity;
             
-            let testBoard = board.map(row => [...row]);
+            let testBoard = boardState.board.map(row => [...row]);
             mergePiece(testPiece, testBoard, player);
             
-            let score = getBoardScore(testBoard, player, borderRow);
+            let score = getActiveMode().getBoardScore(testBoard, player, boardState.borderRow);
             if (score > bestScore) {
                 bestScore = score;
                 bestX = testPiece.x;
@@ -379,7 +272,7 @@ function processAI(deltaTime, player) {
                 rotated.y = CONFIG.TOTAL_ROWS - rotated.shape.length;
             }
             
-            if (!collide(rotated, board, player)) {
+            if (!getActiveMode().collide(rotated, boardState.board, player, boardState.borderRow)) {
                 player.currentPiece = rotated;
                 player.ai.currentRotation++;
             } else {
@@ -401,27 +294,46 @@ function processAI(deltaTime, player) {
 // --- RENDERING ---
 
 function drawBoard() {
+    let topBgHeight = (currentGameMode === 'border' ? boardState.borderRow : CONFIG.INITIAL_BORDER_ROW) * CONFIG.BLOCK_SIZE;
+    
     ctx.fillStyle = COLOR_TOP_BG;
-    ctx.fillRect(0, 0, canvas.width, borderRow * CONFIG.BLOCK_SIZE);
+    ctx.fillRect(0, 0, canvas.width, topBgHeight);
     
     ctx.fillStyle = COLOR_BOTTOM_BG;
-    ctx.fillRect(0, borderRow * CONFIG.BLOCK_SIZE, canvas.width, (CONFIG.TOTAL_ROWS - borderRow) * CONFIG.BLOCK_SIZE);
+    ctx.fillRect(0, topBgHeight, canvas.width, canvas.height - topBgHeight);
     
-    ctx.fillStyle = COLOR_BORDER;
-    ctx.fillRect(0, borderRow * CONFIG.BLOCK_SIZE - 2, canvas.width, 4);
+    if (currentGameMode === 'border') {
+        ctx.fillStyle = COLOR_BORDER;
+        ctx.fillRect(0, boardState.borderRow * CONFIG.BLOCK_SIZE - 2, canvas.width, 4);
+    }
 
     for (let r = 0; r < CONFIG.TOTAL_ROWS; r++) {
         for (let c = 0; c < CONFIG.COLS; c++) {
-            if (board[r][c] === 1) {
-                ctx.fillStyle = '#000000';
-                ctx.fillRect(c * CONFIG.BLOCK_SIZE, r * CONFIG.BLOCK_SIZE, CONFIG.BLOCK_SIZE, CONFIG.BLOCK_SIZE);
-                ctx.strokeStyle = '#ffffff'; 
-                ctx.strokeRect(c * CONFIG.BLOCK_SIZE, r * CONFIG.BLOCK_SIZE, CONFIG.BLOCK_SIZE, CONFIG.BLOCK_SIZE);
-            } else if (board[r][c] === -1) {
-                ctx.fillStyle = '#ffffff';
-                ctx.fillRect(c * CONFIG.BLOCK_SIZE, r * CONFIG.BLOCK_SIZE, CONFIG.BLOCK_SIZE, CONFIG.BLOCK_SIZE);
-                ctx.strokeStyle = '#000000'; 
-                ctx.strokeRect(c * CONFIG.BLOCK_SIZE, r * CONFIG.BLOCK_SIZE, CONFIG.BLOCK_SIZE, CONFIG.BLOCK_SIZE);
+            if (currentGameMode === 'noborder') {
+                if (boardState.board[r][c] === 2) { // Placed Black
+                    ctx.fillStyle = '#000000';
+                    ctx.fillRect(c * CONFIG.BLOCK_SIZE, r * CONFIG.BLOCK_SIZE, CONFIG.BLOCK_SIZE, CONFIG.BLOCK_SIZE);
+                    ctx.strokeStyle = '#ffffff'; 
+                    ctx.strokeRect(c * CONFIG.BLOCK_SIZE, r * CONFIG.BLOCK_SIZE, CONFIG.BLOCK_SIZE, CONFIG.BLOCK_SIZE);
+                } else if (boardState.board[r][c] === 3) { // Placed White
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(c * CONFIG.BLOCK_SIZE, r * CONFIG.BLOCK_SIZE, CONFIG.BLOCK_SIZE, CONFIG.BLOCK_SIZE);
+                    ctx.strokeStyle = '#000000'; 
+                    ctx.strokeRect(c * CONFIG.BLOCK_SIZE, r * CONFIG.BLOCK_SIZE, CONFIG.BLOCK_SIZE, CONFIG.BLOCK_SIZE);
+                }
+                // 0 (White Bg) and 1 (Black Bg) are drawn by the background rects above.
+            } else {
+                if (boardState.board[r][c] === 1) {
+                    ctx.fillStyle = '#000000';
+                    ctx.fillRect(c * CONFIG.BLOCK_SIZE, r * CONFIG.BLOCK_SIZE, CONFIG.BLOCK_SIZE, CONFIG.BLOCK_SIZE);
+                    ctx.strokeStyle = '#ffffff'; 
+                    ctx.strokeRect(c * CONFIG.BLOCK_SIZE, r * CONFIG.BLOCK_SIZE, CONFIG.BLOCK_SIZE, CONFIG.BLOCK_SIZE);
+                } else if (boardState.board[r][c] === -1) {
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(c * CONFIG.BLOCK_SIZE, r * CONFIG.BLOCK_SIZE, CONFIG.BLOCK_SIZE, CONFIG.BLOCK_SIZE);
+                    ctx.strokeStyle = '#000000'; 
+                    ctx.strokeRect(c * CONFIG.BLOCK_SIZE, r * CONFIG.BLOCK_SIZE, CONFIG.BLOCK_SIZE, CONFIG.BLOCK_SIZE);
+                }
             }
         }
     }
