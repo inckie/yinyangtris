@@ -9,6 +9,23 @@
 <body>
     <div id="game-container">
         <canvas id="gameCanvas"></canvas>
+        
+        <div id="start-menu" class="overlay">
+            <h1>Inyantris</h1>
+            <div class="menu-group">
+                <label for="player-type">Top Player (White):</label>
+                <select id="player-type">
+                    <option value="human">Human (Keyboard)</option>
+                    <option value="ai">AI</option>
+                </select>
+            </div>
+            <button id="btn-start">Start Game</button>
+        </div>
+        
+        <div id="game-over-screen" class="overlay hidden">
+            <h1>Game Over</h1>
+            <button id="btn-menu">Main Menu</button>
+        </div>
     </div>
     <script src="script.js"></script>
 </body>
