@@ -140,12 +140,19 @@ function resetGame() {
     players[0].currentPiece = createPiece(players[0]);
     players[1].currentPiece = createPiece(players[1]);
     
+    debugStates.length = 0;
+    logDebugState();
+    
     lastTime = performance.now();
 }
 
-function setGameOver() {
+function setGameOver(reason = "Game Over") {
     gameState = STATE_GAMEOVER;
+    const gameOverScreen = document.getElementById('game-over-screen');
+    const header = gameOverScreen.querySelector('h1');
+    header.innerHTML = `Game Over<br><span style="font-size: 0.5em;">${reason}</span>`;
     gameOverScreen.classList.remove('hidden');
+    logDebugState();
 }
 
 btnStart.addEventListener('click', () => {
@@ -153,6 +160,25 @@ btnStart.addEventListener('click', () => {
     gameState = STATE_PLAYING;
     resetGame();
     update(performance.now());
+});
+
+const debugStates = [];
+
+function logDebugState() {
+    if (debugStates.length >= 4) debugStates.shift();
+    debugStates.push({
+        time: Date.now(),
+        borderRow: boardState.borderRow,
+        p1Piece: players[0] && players[0].currentPiece ? { x: players[0].currentPiece.x, y: players[0].currentPiece.y, shape: players[0].currentPiece.shape } : null,
+        p2Piece: players[1] && players[1].currentPiece ? { x: players[1].currentPiece.x, y: players[1].currentPiece.y, shape: players[1].currentPiece.shape } : null,
+        board: boardState.board.map(r => [...r])
+    });
+}
+
+document.getElementById('btn-copy-debug').addEventListener('click', () => {
+    navigator.clipboard.writeText(JSON.stringify(debugStates, null, 2))
+        .then(() => alert('Debug states copied to clipboard!'))
+        .catch(err => alert('Failed to copy: ' + err));
 });
 
 btnMenu.addEventListener('click', () => {
@@ -164,12 +190,13 @@ btnMenu.addEventListener('click', () => {
 });
 
 function pieceDrop(player) {
+    logDebugState();
     player.currentPiece.y += player.gravity;
     if (getActiveMode().collide(player.currentPiece, boardState.board, player, boardState.borderRow)) {
         player.currentPiece.y -= player.gravity;
         
         if (getActiveMode().collide(player.currentPiece, boardState.board, player, boardState.borderRow)) {
-             setGameOver();
+             setGameOver(`Double collide on pieceDrop. Player: ${player.id}`);
              return;
         }
 
@@ -177,13 +204,43 @@ function pieceDrop(player) {
         let lines = getActiveMode().clearLines(player, boardState);
         if (lines > 0) {
             player.dropInterval = Math.max(100, player.dropInterval * 0.95);
-            if (currentGameMode === 'border' && (boardState.borderRow >= CONFIG.TOTAL_ROWS || boardState.borderRow <= 0)) {
-                setGameOver();
+            
+            if (document.getElementById('game-mode').value === 'border') {
+                players.forEach(p => {
+                    if (p.currentPiece) {
+                        if (player.id === 1) {
+                            p.currentPiece.y += lines; // Board shifted down
+                        } else {
+                            p.currentPiece.y -= lines; // Board shifted up
+                        }
+                        
+                        let moved = false;
+                        if (p.id === 1) {
+                            while (p.currentPiece.y < 0) {
+                                p.currentPiece.y++;
+                                moved = true;
+                            }
+                        } else {
+                            while (p.currentPiece.y + p.currentPiece.shape.length > CONFIG.TOTAL_ROWS) {
+                                p.currentPiece.y--;
+                                moved = true;
+                            }
+                        }
+                        
+                        if (moved && getActiveMode().collide(p.currentPiece, boardState.board, p, boardState.borderRow)) {
+                            setGameOver(`Piece pushed out of bounds into stack. Player: ${p.id}`);
+                        }
+                    }
+                });
+            }
+            
+            if (boardState.borderRow >= CONFIG.TOTAL_ROWS || boardState.borderRow <= 0) {
+                setGameOver(`Border reached bound. Player: ${player.id}, Row: ${boardState.borderRow}`);
             }
         }
         player.currentPiece = createPiece(player);
         if (getActiveMode().collide(player.currentPiece, boardState.board, player, boardState.borderRow)) {
-            setGameOver();
+            setGameOver(`Collide on spawn. Player: ${player.id}`);
         }
     }
     player.dropCounter = 0;

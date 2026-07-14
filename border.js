@@ -36,16 +36,19 @@ window.BorderMode = {
                 }
                 if (isFull) {
                     linesCleared++;
+                    // Remove the full row
                     boardState.board.splice(r, 1);
+                    // Add two empty rows at top (1 to replace cleared, 1 for territory gain)
+                    boardState.board.unshift(Array(CONFIG.COLS).fill(0));
+                    boardState.board.unshift(Array(CONFIG.COLS).fill(0));
+                    
+                    // Remove bottom row (Bottom player loses territory)
                     boardState.board.pop();
-                    boardState.board.unshift(Array(CONFIG.COLS).fill(0));
-                    boardState.board.unshift(Array(CONFIG.COLS).fill(0));
-                    r += 2; 
+                    
+                    boardState.borderRow++;
+                    if (boardState.borderRow > CONFIG.TOTAL_ROWS) boardState.borderRow = CONFIG.TOTAL_ROWS;
+                    r += 2; // Check the row that just fell into r+1 (after r++ becomes r+1, r-- makes it correct)
                 }
-            }
-            if (linesCleared > 0) {
-                boardState.borderRow += linesCleared;
-                if (boardState.borderRow > CONFIG.TOTAL_ROWS) boardState.borderRow = CONFIG.TOTAL_ROWS;
             }
         } else {
             for (let r = boardState.borderRow; r < CONFIG.TOTAL_ROWS; r++) {
@@ -57,16 +60,19 @@ window.BorderMode = {
                 }
                 if (isFull) {
                     linesCleared++;
+                    // Remove the full row
                     boardState.board.splice(r, 1);
+                    // Add two empty rows at bottom (1 to replace cleared, 1 for territory gain)
+                    boardState.board.push(Array(CONFIG.COLS).fill(0));
+                    boardState.board.push(Array(CONFIG.COLS).fill(0));
+                    
+                    // Remove top row (Top player loses territory)
                     boardState.board.shift();
-                    boardState.board.push(Array(CONFIG.COLS).fill(0));
-                    boardState.board.push(Array(CONFIG.COLS).fill(0));
-                    r -= 2;
+                    
+                    boardState.borderRow--;
+                    if (boardState.borderRow < 0) boardState.borderRow = 0;
+                    r -= 2; // Check the row that just fell into r-1
                 }
-            }
-            if (linesCleared > 0) {
-                boardState.borderRow -= linesCleared;
-                if (boardState.borderRow < 0) boardState.borderRow = 0;
             }
         }
         return linesCleared;
